@@ -55,11 +55,39 @@ export interface GrammarTable {
   rows: string[][];
 }
 
+export type GrammarRuleTone = 'core' | 'rule' | 'warning' | 'exception';
+
+export interface GrammarRuleItem {
+  id: string;
+  tag: string;
+  tone?: GrammarRuleTone;
+  summary: string;
+  formula?: string;
+  detail: string;
+  quickExample?: string;
+}
+
+export interface GrammarQuickTakeaway {
+  id: string;
+  tag: string;
+  memoryLine: string;
+  formula?: string;
+  targetId: string;
+}
+
 export interface GrammarSection {
+  id: string;
   title: string;
   badge?: string;
-  rules: string[];
+  ruleItems: GrammarRuleItem[];
   tables?: GrammarTable[];
+  examples: GrammarExample[];
+}
+
+export interface GrammarExtendedFoundation {
+  id: string;
+  title: string;
+  ruleItems: GrammarRuleItem[];
   examples: GrammarExample[];
 }
 
@@ -77,12 +105,9 @@ export interface GrammarChapter {
   lessons: string;
   examTypes: string[];
   overview: string;
+  quickTakeaways: GrammarQuickTakeaway[];
   sections: GrammarSection[];
-  extendedFoundations: {
-    title: string;
-    points: string[];
-    examples: GrammarExample[];
-  };
+  extendedFoundations: GrammarExtendedFoundation;
   pitfalls: GrammarPitfall[];
   linkedTopicIds: string[];
 }

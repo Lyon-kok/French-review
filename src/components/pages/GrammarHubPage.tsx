@@ -1,20 +1,357 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
+  Compass,
+  Eye,
   GraduationCap,
   Layers,
+  ListChecks,
   Sparkles,
+  Zap,
 } from 'lucide-react';
 import { GRAMMAR_CHAPTERS } from '../../data/grammar';
 import { PRACTICE_TOPICS } from '../../data/examBlueprint';
+import type { GrammarExample, GrammarRuleItem, GrammarRuleTone, GrammarTable } from '../../data/types';
 import { useStudy } from '../../context/StudyContext';
 import { AudioButton } from '../common/AudioButton';
 import { RichText } from '../common/RichText';
 import { ParisBanner } from '../layout/ParisBanner';
+
+const TONE_STYLES: Record<
+  GrammarRuleTone,
+  { badge: string; border: string; formula: string; dot: string }
+> = {
+  core: {
+    badge: 'bg-blue-50 text-[#1E40AF] border-blue-200',
+    border: 'border-l-[#2563EB]',
+    formula: 'bg-blue-50/70 text-[#1E3A8A] border-blue-200/80',
+    dot: 'bg-[#2563EB]',
+  },
+  rule: {
+    badge: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    border: 'border-l-indigo-500',
+    formula: 'bg-indigo-50/70 text-indigo-800 border-indigo-200/80',
+    dot: 'bg-indigo-500',
+  },
+  warning: {
+    badge: 'bg-amber-50 text-amber-800 border-amber-200',
+    border: 'border-l-amber-500',
+    formula: 'bg-amber-50/80 text-amber-900 border-amber-200/80',
+    dot: 'bg-amber-500',
+  },
+  exception: {
+    badge: 'bg-rose-50 text-rose-700 border-rose-200',
+    border: 'border-l-rose-500',
+    formula: 'bg-rose-50/80 text-rose-800 border-rose-200/80',
+    dot: 'bg-rose-500',
+  },
+};
+
+interface RuleModuleBlockProps {
+  moduleId: string;
+  title: string;
+  badge?: string;
+  ruleItems: GrammarRuleItem[];
+  tables?: GrammarTable[];
+  examples: GrammarExample[];
+  variant?: 'section' | 'extended';
+  isExpanded: boolean;
+  onToggleExpand: () => void;
+  highlightedId: string | null;
+  onJumpToItem: (itemId: string, parentModuleId: string) => void;
+}
+
+const RuleModuleBlock: React.FC<RuleModuleBlockProps> = ({
+  moduleId,
+  title,
+  badge,
+  ruleItems,
+  tables,
+  examples,
+  variant = 'section',
+  isExpanded,
+  onToggleExpand,
+  highlightedId,
+  onJumpToItem,
+}) => {
+  const isExtended = variant === 'extended';
+  const isModuleHighlighted = highlightedId === moduleId;
+
+  return (
+    <section
+      id={moduleId}
+      className={`scroll-mt-24 rounded-2xl border p-5 sm:p-6 space-y-5 transition-all duration-300 ${
+        isExtended
+          ? 'border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-blue-50/40'
+          : 'border-[#E6EAF2] bg-white'
+      } ${isModuleHighlighted ? 'ring-2 ring-blue-400 bg-blue-50/30 shadow-md' : ''}`}
+    >
+      {/* Module Header */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 pb-3 border-b ${
+          isExtended ? 'border-indigo-100' : 'border-[#E6EAF2]'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {isExtended ? (
+            <Layers className="w-5 h-5 text-indigo-600 shrink-0" />
+          ) : (
+            <GraduationCap className="w-5 h-5 text-[#1E40AF] shrink-0" />
+          )}
+          <h3
+            className={`text-base sm:text-lg font-bold ${
+              isExtended ? 'text-indigo-900' : 'text-slate-900'
+            }`}
+          >
+            {title}
+          </h3>
+          {badge && (
+            <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1E40AF] text-xs font-semibold">
+              {badge}
+            </span>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer shrink-0 ${
+            isExpanded
+              ? 'bg-slate-50 border-[#E6EAF2] text-slate-600 hover:bg-slate-100'
+              : 'bg-blue-50 border-blue-200 text-[#1E40AF] hover:bg-blue-100/70'
+          }`}
+        >
+          {isExpanded ? (
+            <>
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span>收起详解</span>
+            </>
+          ) : (
+            <>
+              <ChevronDown className="w-3.5 h-3.5" />
+              <span>展开详解</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {/* Part A: Summary First (ALWAYS visible) */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span
+            className={`inline-flex items-center gap-1.5 font-semibold tracking-wide ${
+              isExtended ? 'text-indigo-700' : 'text-[#1E40AF]'
+            }`}
+          >
+            <ListChecks className="w-4 h-4" />
+            <span>本节要点速记 · 点击定位详解</span>
+          </span>
+          <span className="text-slate-400">共 {ruleItems.length} 条</span>
+        </div>
+
+        <div
+          className={`rounded-xl border divide-y overflow-hidden ${
+            isExtended
+              ? 'bg-white/90 border-indigo-100 divide-indigo-100/80'
+              : 'bg-slate-50/90 border-[#E6EAF2] divide-[#E6EAF2]'
+          }`}
+        >
+          {ruleItems.map((item) => {
+            const tone = TONE_STYLES[item.tone ?? 'core'];
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onJumpToItem(item.id, moduleId)}
+                className="w-full text-left px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 hover:bg-blue-50/60 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                  <span
+                    className={`shrink-0 inline-flex items-center px-2 py-0.5 rounded-md border text-[11px] font-bold whitespace-nowrap ${tone.badge}`}
+                  >
+                    {item.tag}
+                  </span>
+                  <span className="text-sm font-medium text-slate-900 leading-snug">
+                    <RichText text={item.summary} />
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0 pl-0 sm:pl-2 max-w-full">
+                  {item.formula && (
+                    <span
+                      className={`font-french text-xs font-semibold px-2 py-0.5 rounded-md border sm:whitespace-nowrap max-w-full break-words ${tone.formula}`}
+                    >
+                      {item.formula}
+                    </span>
+                  )}
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-slate-400 group-hover:text-[#1E40AF] transition-colors whitespace-nowrap">
+                    <span>详解</span>
+                    <ArrowDown className="w-3 h-3" />
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Part B: Detailed Explanations, Tables & Examples (collapsible) */}
+      {isExpanded ? (
+        <div className="space-y-4 pt-1">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+              详细解析与用法说明
+            </span>
+            <div className="h-px flex-1 bg-[#E6EAF2]" />
+          </div>
+
+          <div className="space-y-3">
+            {ruleItems.map((item) => {
+              const tone = TONE_STYLES[item.tone ?? 'core'];
+              const highlighted = highlightedId === item.id;
+              return (
+                <article
+                  key={item.id}
+                  id={item.id}
+                  className={`scroll-mt-28 rounded-xl border border-[#E6EAF2] border-l-4 ${tone.border} p-4 space-y-2 transition-all duration-300 ${
+                    highlighted
+                      ? 'ring-2 ring-blue-400 bg-blue-50/40 shadow-sm'
+                      : isExtended
+                      ? 'bg-white'
+                      : 'bg-slate-50/40'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${tone.badge}`}
+                      >
+                        {item.tag}
+                      </span>
+                      <h4 className="text-sm font-bold text-slate-900">
+                        <RichText text={item.summary} />
+                      </h4>
+                    </div>
+                    {item.formula && (
+                      <span
+                        className={`font-french text-xs font-semibold px-2 py-0.5 rounded-md border max-w-full break-words ${tone.formula}`}
+                      >
+                        {item.formula}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                    <RichText text={item.detail} />
+                  </p>
+
+                  {item.quickExample && (
+                    <div className="inline-flex items-start gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-[#E6EAF2] text-xs text-slate-800">
+                      <span className="font-sans font-semibold text-slate-500 shrink-0">例：</span>
+                      <span className="font-french text-[13px] font-medium">{item.quickExample}</span>
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+
+          {/* Tables */}
+          {tables &&
+            tables.map((tbl, tIdx) => (
+              <div
+                key={tIdx}
+                className="rounded-xl border border-[#E6EAF2] overflow-hidden bg-white"
+              >
+                <div className="bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 border-b border-[#E6EAF2]">
+                  {tbl.caption}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                    <thead>
+                      <tr className="bg-slate-50/70 border-b border-[#E6EAF2]">
+                        {tbl.headers.map((h, hIdx) => (
+                          <th
+                            key={hIdx}
+                            className="px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap"
+                          >
+                            {h}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E6EAF2]">
+                      {tbl.rows.map((row, rowIdx) => (
+                        <tr key={rowIdx} className="hover:bg-blue-50/30">
+                          {row.map((cell, cIdx) => (
+                            <td
+                              key={cIdx}
+                              className={`px-3.5 py-2.5 text-slate-700 leading-relaxed ${
+                                cIdx === 0 ? 'font-semibold text-slate-900' : ''
+                              }`}
+                            >
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+
+          {/* Examples */}
+          {examples.length > 0 && (
+            <div className="space-y-2 pt-1">
+              <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                典型例句（点击可朗读）
+              </div>
+              <div className="grid grid-cols-1 gap-2.5">
+                {examples.map((ex, eIdx) => (
+                  <div
+                    key={eIdx}
+                    className={`flex items-start justify-between gap-3 p-3.5 rounded-xl border ${
+                      isExtended
+                        ? 'bg-white border-indigo-100'
+                        : 'bg-slate-50/90 border-[#E6EAF2]'
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="font-french text-base text-slate-900 font-medium">
+                        {ex.fr}
+                      </div>
+                      <div className="text-xs text-slate-600">{ex.zh}</div>
+                    </div>
+                    <AudioButton text={ex.fr} />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onToggleExpand}
+          className="w-full py-2.5 px-4 rounded-xl border border-dashed border-slate-300 bg-slate-50/60 hover:bg-blue-50/60 hover:border-blue-300 text-xs text-slate-500 hover:text-[#1E40AF] transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+          <span>
+            已收起详细解释{tables && tables.length > 0 ? '、对照表格' : ''}与例句 · 点击上方任意要点或此处展开查看
+          </span>
+        </button>
+      )}
+    </section>
+  );
+};
 
 export const GrammarHubPage: React.FC = () => {
   const {
@@ -29,12 +366,85 @@ export const GrammarHubPage: React.FC = () => {
     GRAMMAR_CHAPTERS.find((c) => c.id === selectedGrammarId) ?? GRAMMAR_CHAPTERS[0];
   const isCompleted = state.completedGrammarIds.includes(current.id);
 
+  const [cramMode, setCramMode] = useState(false);
+  const [detailOverrides, setDetailOverrides] = useState<Record<string, boolean>>({});
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const isModuleExpanded = (moduleId: string) =>
+    detailOverrides[moduleId] ?? !cramMode;
+
+  const toggleModuleExpand = (moduleId: string) => {
+    setDetailOverrides((prev) => ({
+      ...prev,
+      [moduleId]: !(prev[moduleId] ?? !cramMode),
+    }));
+  };
+
+  const handleSetCramMode = (nextCram: boolean) => {
+    setCramMode(nextCram);
+    setDetailOverrides({});
+  };
+
+  const handleSelectChapter = (chapterId: string) => {
+    setSelectedGrammarId(chapterId);
+    setDetailOverrides({});
+    setHighlightedId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const triggerHighlight = (targetId: string) => {
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    setHighlightedId(targetId);
+    highlightTimerRef.current = window.setTimeout(() => {
+      setHighlightedId(null);
+      highlightTimerRef.current = null;
+    }, 2200);
+  };
+
+  const scrollToAnchor = (targetId: string, parentModuleId?: string) => {
+    const needsExpand = Boolean(parentModuleId && !isModuleExpanded(parentModuleId));
+    if (parentModuleId && needsExpand) {
+      setDetailOverrides((prev) => ({
+        ...prev,
+        [parentModuleId]: true,
+      }));
+    }
+
+    const doScroll = () => {
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({
+          behavior: 'smooth',
+          block: parentModuleId ? 'center' : 'start',
+        });
+        triggerHighlight(targetId);
+      }
+    };
+
+    if (needsExpand) {
+      window.setTimeout(doScroll, 60);
+    } else {
+      doScroll();
+    }
+  };
+
   return (
     <div className="space-y-6">
       <ParisBanner
-        badge="系统语法精讲中心 · 课本核心 + 同语法点必备基础拓展"
+        badge="系统语法精讲中心 · 先速记总览再看详解"
         title="系统吃透 8 大期末核心语法体系"
-        subtitle="不仅整理《走遍法国 1 下》13–16 课原书语法，还补全每项语法下考试必考的基础前序知识与高危对比避坑"
+        subtitle="每讲与每小节均采用「高度总结速记 → 点击定位详细解析」结构，支持一键切换「纯速记模式」高效冲刺"
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -50,42 +460,81 @@ export const GrammarHubPage: React.FC = () => {
               const active = ch.id === current.id;
               const done = state.completedGrammarIds.includes(ch.id);
               return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedGrammarId(ch.id);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
-                    active
-                      ? 'bg-blue-50/90 border-blue-200 text-[#1E40AF]'
-                      : 'bg-white border-transparent hover:bg-slate-50 text-slate-700'
-                  }`}
-                >
-                  <span className="mt-0.5 shrink-0">
-                    {done ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    ) : (
-                      <Circle className="w-4 h-4 text-slate-300" />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-[11px] font-semibold opacity-75">{ch.number}</div>
-                    <div className="text-xs font-bold leading-snug line-clamp-2">
-                      {ch.title}
+                <div key={ch.id} className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectChapter(ch.id)}
+                    className={`w-full text-left px-3 py-2.5 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                      active
+                        ? 'bg-blue-50/90 border-blue-200 text-[#1E40AF]'
+                        : 'bg-white border-transparent hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <span className="mt-0.5 shrink-0">
+                      {done ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                      ) : (
+                        <Circle className="w-4 h-4 text-slate-300" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-[11px] font-semibold opacity-75">{ch.number}</div>
+                      <div className="text-xs font-bold leading-snug line-clamp-2">
+                        {ch.title}
+                      </div>
                     </div>
-                  </div>
-                </button>
+                  </button>
+
+                  {/* Sub-nav quick jump for active chapter */}
+                  {active && (
+                    <div className="ml-5 pl-3 border-l-2 border-blue-100 space-y-0.5 py-1">
+                      <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider px-2 pb-0.5">
+                        章内快速定位
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => scrollToAnchor(`${ch.id}-quick`)}
+                        className="w-full text-left px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:text-[#1E40AF] hover:bg-blue-50/70 transition-colors cursor-pointer truncate"
+                      >
+                        本讲速记总览
+                      </button>
+                      {ch.sections.map((sec) => (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => scrollToAnchor(sec.id)}
+                          className="w-full text-left px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:text-[#1E40AF] hover:bg-blue-50/70 transition-colors cursor-pointer truncate"
+                          title={sec.title}
+                        >
+                          {sec.title}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => scrollToAnchor(ch.extendedFoundations.id)}
+                        className="w-full text-left px-2 py-1 rounded-lg text-[11px] font-medium text-indigo-600 hover:bg-indigo-50/70 transition-colors cursor-pointer truncate"
+                      >
+                        基础必补
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollToAnchor(`${ch.id}-pitfalls`)}
+                        className="w-full text-left px-2 py-1 rounded-lg text-[11px] font-medium text-rose-600 hover:bg-rose-50/70 transition-colors cursor-pointer truncate"
+                      >
+                        高频失分避坑
+                      </button>
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
         </aside>
 
         {/* Right Detailed Lecture Content */}
-        <div className="lg:col-span-8 xl:col-span-9 space-y-5">
+        <div className="lg:col-span-8 xl:col-span-9 space-y-5 min-w-0">
           {/* Chapter Header Card */}
-          <div className="bg-white rounded-2xl border border-[#E6EAF2] p-6">
+          <div className="bg-white rounded-2xl border border-[#E6EAF2] p-5 sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-2 max-w-2xl">
                 <div className="flex flex-wrap items-center gap-2">
@@ -130,147 +579,131 @@ export const GrammarHubPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Core Sections */}
-          {current.sections.map((sec, idx) => (
-            <section
-              key={idx}
-              className="bg-white rounded-2xl border border-[#E6EAF2] p-6 space-y-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E6EAF2]">
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-                  <GraduationCap className="w-5 h-5 text-[#1E40AF]" />
-                  <span>{sec.title}</span>
-                </h3>
-                {sec.badge && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-[#1E40AF] text-xs font-semibold">
-                    {sec.badge}
-                  </span>
-                )}
-              </div>
-
-              {/* Rules */}
-              <div className="space-y-2.5">
-                {sec.rules.map((rule, rIdx) => (
-                  <div
-                    key={rIdx}
-                    className="flex items-start gap-2.5 text-sm text-slate-700 leading-relaxed"
-                  >
-                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-[#2563EB] shrink-0" />
-                    <p><RichText text={rule} /></p>
-                  </div>
-                ))}
-              </div>
-
-              {/* Tables */}
-              {sec.tables &&
-                sec.tables.map((tbl, tIdx) => (
-                  <div
-                    key={tIdx}
-                    className="rounded-xl border border-[#E6EAF2] overflow-hidden"
-                  >
-                    <div className="bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-700 border-b border-[#E6EAF2]">
-                      {tbl.caption}
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
-                        <thead>
-                          <tr className="bg-slate-50/70 border-b border-[#E6EAF2]">
-                            {tbl.headers.map((h, hIdx) => (
-                              <th
-                                key={hIdx}
-                                className="px-3.5 py-2.5 font-semibold text-slate-800 whitespace-nowrap"
-                              >
-                                {h}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#E6EAF2]">
-                          {tbl.rows.map((row, rowIdx) => (
-                            <tr key={rowIdx} className="hover:bg-blue-50/30">
-                              {row.map((cell, cIdx) => (
-                                <td
-                                  key={cIdx}
-                                  className={`px-3.5 py-2.5 text-slate-700 leading-relaxed ${
-                                    cIdx === 0 ? 'font-semibold text-slate-900' : ''
-                                  }`}
-                                >
-                                  {cell}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ))}
-
-              {/* Examples */}
-              {sec.examples.length > 0 && (
-                <div className="space-y-2 pt-1">
-                  <div className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                    典型例句（点击可朗读）
-                  </div>
-                  <div className="grid grid-cols-1 gap-2.5">
-                    {sec.examples.map((ex, eIdx) => (
-                      <div
-                        key={eIdx}
-                        className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-slate-50/90 border border-[#E6EAF2]"
-                      >
-                        <div className="space-y-1">
-                          <div className="font-french text-base text-slate-900 font-medium">
-                            {ex.fr}
-                          </div>
-                          <div className="text-xs text-slate-600">{ex.zh}</div>
-                        </div>
-                        <AudioButton text={ex.fr} />
-                      </div>
-                    ))}
-                  </div>
+          {/* Chapter Top Quick Summary Card */}
+          <section
+            id={`${current.id}-quick`}
+            className={`scroll-mt-24 rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50/80 via-white to-indigo-50/40 p-5 sm:p-6 space-y-4 transition-all duration-300 ${
+              highlightedId === `${current.id}-quick` ? 'ring-2 ring-blue-400 shadow-md' : ''
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-[#1E40AF] text-white flex items-center justify-center shrink-0">
+                  <Compass className="w-4 h-4" />
                 </div>
-              )}
-            </section>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900">
+                    本讲高度总结 · 核心记忆口诀
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    先抓主干速记，点击任意卡片直接定位对应详解模块
+                  </p>
+                </div>
+              </div>
+
+              {/* Segmented View Mode Toggle */}
+              <div className="inline-flex flex-wrap rounded-xl bg-white border border-[#E6EAF2] p-1 gap-1 max-w-full">
+                <button
+                  type="button"
+                  onClick={() => handleSetCramMode(false)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    !cramMode
+                      ? 'bg-[#1E40AF] text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>完整学习（速记+详解）</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetCramMode(true)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    cramMode
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5" />
+                  <span>纯速记模式（收起详解）</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {current.quickTakeaways.map((tk) => (
+                <button
+                  key={tk.id}
+                  type="button"
+                  onClick={() => scrollToAnchor(tk.targetId)}
+                  className="text-left p-3.5 rounded-xl bg-white border border-blue-100 hover:border-blue-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between gap-2 group"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="px-2 py-0.5 rounded-md bg-blue-50 text-[#1E40AF] text-[11px] font-bold">
+                        {tk.tag}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-slate-400 group-hover:text-[#1E40AF] transition-colors">
+                        <span>定位</span>
+                        <ArrowDown className="w-3 h-3" />
+                      </span>
+                    </div>
+                    <p className="text-xs sm:text-sm font-semibold text-slate-900 leading-relaxed">
+                      {tk.memoryLine}
+                    </p>
+                  </div>
+                  {tk.formula && (
+                    <div className="pt-0.5">
+                      <span className="inline-block font-french text-xs font-semibold px-2 py-0.5 rounded-md bg-slate-50 border border-[#E6EAF2] text-[#1E3A8A]">
+                        {tk.formula}
+                      </span>
+                    </div>
+                  )}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          {/* Core Sections */}
+          {current.sections.map((sec) => (
+            <RuleModuleBlock
+              key={sec.id}
+              moduleId={sec.id}
+              title={sec.title}
+              badge={sec.badge}
+              ruleItems={sec.ruleItems}
+              tables={sec.tables}
+              examples={sec.examples}
+              variant="section"
+              isExpanded={isModuleExpanded(sec.id)}
+              onToggleExpand={() => toggleModuleExpand(sec.id)}
+              highlightedId={highlightedId}
+              onJumpToItem={scrollToAnchor}
+            />
           ))}
 
           {/* Extended Foundations (基础必补) */}
-          <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-blue-50/40 p-6 space-y-4">
-            <div className="flex items-center gap-2 text-indigo-900">
-              <Layers className="w-5 h-5 text-indigo-600" />
-              <h3 className="text-base sm:text-lg font-bold">
-                {current.extendedFoundations.title}
-              </h3>
-            </div>
-            <div className="space-y-2.5">
-              {current.extendedFoundations.points.map((pt, idx) => (
-                <div key={idx} className="flex items-start gap-2.5 text-sm text-slate-700 leading-relaxed">
-                  <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />
-                  <p><RichText text={pt} /></p>
-                </div>
-              ))}
-            </div>
-            {current.extendedFoundations.examples.length > 0 && (
-              <div className="grid grid-cols-1 gap-2.5 pt-1">
-                {current.extendedFoundations.examples.map((ex, idx) => (
-                  <div
-                    key={idx}
-                    className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-white border border-indigo-100"
-                  >
-                    <div className="space-y-1">
-                      <div className="font-french text-base text-slate-900 font-medium">
-                        {ex.fr}
-                      </div>
-                      <div className="text-xs text-slate-600">{ex.zh}</div>
-                    </div>
-                    <AudioButton text={ex.fr} />
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+          <RuleModuleBlock
+            moduleId={current.extendedFoundations.id}
+            title={current.extendedFoundations.title}
+            ruleItems={current.extendedFoundations.ruleItems}
+            examples={current.extendedFoundations.examples}
+            variant="extended"
+            isExpanded={isModuleExpanded(current.extendedFoundations.id)}
+            onToggleExpand={() => toggleModuleExpand(current.extendedFoundations.id)}
+            highlightedId={highlightedId}
+            onJumpToItem={scrollToAnchor}
+          />
 
           {/* Pitfalls */}
-          <section className="bg-white rounded-2xl border border-[#E6EAF2] p-6 space-y-4">
+          <section
+            id={`${current.id}-pitfalls`}
+            className={`scroll-mt-24 bg-white rounded-2xl border border-[#E6EAF2] p-5 sm:p-6 space-y-4 transition-all duration-300 ${
+              highlightedId === `${current.id}-pitfalls`
+                ? 'ring-2 ring-rose-300 bg-rose-50/20 shadow-md'
+                : ''
+            }`}
+          >
             <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               <AlertTriangle className="w-5 h-5 text-rose-500" />
               <span>高频失分避坑对比（正误对照）</span>
