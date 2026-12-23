@@ -125,6 +125,13 @@ export const WrongBookPracticeView: React.FC<WrongBookPracticeViewProps> = ({
   const wrongCount = sessionWrongIds.length;
   const percent = activeQueue.length > 0 ? (answeredCount / activeQueue.length) * 100 : 0;
   const allCompleted = activeQueue.length > 0 && answeredCount === activeQueue.length;
+  const newQuestionsCount = sessionIds
+    ? questions.filter((q) => !sessionIds.includes(q.id)).length
+    : 0;
+  const wrongBookOrigin = {
+    tab: 'wrongbook' as const,
+    label: `${sourceMode === 'wrong' ? '错题重练' : '收藏练习'} · 第 ${safeIndex + 1} 题`,
+  };
 
   const snapshotPrevWrong = (queue: Question[]): Record<string, string> => {
     const snap: Record<string, string> = {};
@@ -348,6 +355,11 @@ export const WrongBookPracticeView: React.FC<WrongBookPracticeViewProps> = ({
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
             <span>重新开始本轮</span>
+            {newQuestionsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[10px] font-bold">
+                刷新新题 (+{newQuestionsCount})
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -674,7 +686,7 @@ export const WrongBookPracticeView: React.FC<WrongBookPracticeViewProps> = ({
                     </span>
                     <button
                       type="button"
-                      onClick={() => navigateToGrammar(currentQ.grammarChapterId)}
+                      onClick={() => navigateToGrammar(currentQ.grammarChapterId, wrongBookOrigin)}
                       className="text-[#1E40AF] font-semibold hover:underline shrink-0 cursor-pointer"
                     >
                       查看完整讲义 →
@@ -696,7 +708,10 @@ export const WrongBookPracticeView: React.FC<WrongBookPracticeViewProps> = ({
                 <button
                   type="button"
                   onClick={() =>
-                    navigateToLesson(currentQ.lesson === 0 ? 13 : currentQ.lesson)
+                    navigateToLesson(
+                      currentQ.lesson === 0 ? 13 : currentQ.lesson,
+                      wrongBookOrigin
+                    )
                   }
                   className="hover:underline cursor-pointer"
                 >
@@ -704,7 +719,7 @@ export const WrongBookPracticeView: React.FC<WrongBookPracticeViewProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigateToGrammar(currentQ.grammarChapterId)}
+                  onClick={() => navigateToGrammar(currentQ.grammarChapterId, wrongBookOrigin)}
                   className="hover:underline cursor-pointer"
                 >
                   查看语法精讲

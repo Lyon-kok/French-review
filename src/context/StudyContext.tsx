@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { getQuestionsByTopic } from '../data';
 import type {
   ErrorTag,
   ExamSubmissionRecord,
@@ -42,7 +43,15 @@ const DEFAULT_STATE: StudyState = {
   updatedAt: 0,
 };
 
+export interface ReturnPracticeOrigin {
+  tab: 'practice' | 'wrongbook' | 'exam' | 'vocabulary';
+  label: string;
+  scrollY?: number;
+  restoreScroll?: boolean;
+}
+
 const STORAGE_KEY = 'atelier_francais_review_v1';
+const POSITIONS_STORAGE_KEY = 'atelier_francais_positions_v1';
 const DIRTY_STORAGE_KEY = 'atelier_francais_sync_dirty_v1';
 const PULL_THROTTLE_MS = 15_000;
 const PUSH_DEBOUNCE_MS = 1_500;
@@ -59,9 +68,18 @@ interface StudyContextValue {
   setSelectedLessonNum: (num: 13 | 14 | 15 | 16) => void;
   focusedQuestionId: string | null;
   setFocusedQuestionId: (id: string | null) => void;
+  topicPositions: Record<string, number>;
+  setTopicPosition: (topicId: string, index: number) => void;
+  returnOrigin: ReturnPracticeOrigin | null;
+  clearReturnOrigin: () => void;
+  returnToPracticeOrigin: () => void;
+  uiResetNonce: number;
   navigateToPractice: (topicId: string, questionId?: string) => void;
-  navigateToGrammar: (grammarId: string) => void;
-  navigateToLesson: (lessonNum: 13 | 14 | 15 | 16) => void;
+  navigateToGrammar: (grammarId: string, origin?: ReturnPracticeOrigin) => void;
+  navigateToLesson: (
+    lessonNum: 13 | 14 | 15 | 16,
+    origin?: ReturnPracticeOrigin
+  ) => void;
   recordAttempt: (
     questionId: string,
     userAnswer: string,
@@ -145,7 +163,7 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
   const [syncError, setSyncError] = useState<string | null>(null);
   const [syncModalOpen, setSyncModalOpen] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTabState] = useState<NavTab>('dashboard');
   const [selectedTopicId, setSelectedTopicId] = useState<string>('topic-01');
   const [selectedGrammarId, setSelectedGrammarId] =
     useState<string>('grammar-01');
@@ -155,6 +173,24 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
   const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(
     null
   );
+  const [topicPositions, setTopicPositions] = useState<Record<string, number>>(
+    () => {
+      try {
+        const saved = localStorage.getItem(POSITIONS_STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return {};
+    }
+  );
+  const [returnOrigin, setReturnOrigin] = useState<ReturnPracticeOrigin | null>(
+    null
+  );
+  const [uiResetNonce, setUiResetNonce] = useState(0);
 
   // Refs for latest values inside async sync timers/listeners
   const stateRef = useRef<StudyState>(state);
@@ -175,6 +211,15 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
       // ignore quota errors
     }
   }, [state]);
+
+  // Persist local per-topic question positions (kept separate from Gist StudyState)
+  useEffect(() => {
+    try {
+      localStorage.setItem(POSITIONS_STORAGE_KEY, JSON.stringify(topicPositions));
+    } catch {
+      // ignore quota errors
+    }
+  }, [topicPositions]);
 
   // Helper for user-initiated state changes (marks dirty + updates timestamp)
   const updateUserState = useCallback(
@@ -482,22 +527,97 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
     writeDirtyFlag(false);
   };
 
+  const setTopicPosition = useCallback((topicId: string, index: number) => {
+    const safeIdx = Math.max(0, Math.floor(index));
+    setTopicPositions((prev) =>
+      prev[topicId] === safeIdx ? prev : { ...prev, [topicId]: safeIdx }
+    );
+  }, []);
+
+  const clearReturnOrigin = useCallback(() => {
+    setReturnOrigin(null);
+  }, []);
+
+  const restoreScrollAsync = (scrollY: number) => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        window.scrollTo({ top: scrollY, behavior: 'auto' });
+      });
+    });
+  };
+
+  const setActiveTab = useCallback(
+    (tab: NavTab) => {
+      if (returnOrigin && returnOrigin.tab === tab) {
+        const shouldRestore = Boolean(
+          returnOrigin.restoreScroll && typeof returnOrigin.scrollY === 'number'
+        );
+        const targetY = returnOrigin.scrollY ?? 0;
+        setReturnOrigin(null);
+        setActiveTabState(tab);
+        if (shouldRestore) {
+          restoreScrollAsync(targetY);
+        } else {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+        return;
+      }
+      setActiveTabState(tab);
+    },
+    [returnOrigin]
+  );
+
+  const returnToPracticeOrigin = useCallback(() => {
+    if (!returnOrigin) return;
+    const target = returnOrigin;
+    setReturnOrigin(null);
+    setActiveTabState(target.tab);
+    const targetY =
+      target.restoreScroll && typeof target.scrollY === 'number'
+        ? target.scrollY
+        : 0;
+    restoreScrollAsync(targetY);
+  }, [returnOrigin]);
+
   const navigateToPractice = (topicId: string, questionId?: string) => {
+    if (questionId) {
+      const idx = getQuestionsByTopic(topicId).findIndex(
+        (q) => q.id === questionId
+      );
+      if (idx >= 0) {
+        setTopicPosition(topicId, idx);
+      }
+    }
+    if (returnOrigin?.tab === 'practice') {
+      setReturnOrigin(null);
+    }
     setSelectedTopicId(topicId);
-    setFocusedQuestionId(questionId ?? null);
-    setActiveTab('practice');
+    setFocusedQuestionId(null);
+    setActiveTabState('practice');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navigateToGrammar = (grammarId: string) => {
+  const navigateToGrammar = (
+    grammarId: string,
+    origin?: ReturnPracticeOrigin
+  ) => {
+    setReturnOrigin(
+      origin ? { ...origin, scrollY: origin.scrollY ?? window.scrollY } : null
+    );
     setSelectedGrammarId(grammarId);
-    setActiveTab('grammar');
+    setActiveTabState('grammar');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const navigateToLesson = (lessonNum: 13 | 14 | 15 | 16) => {
+  const navigateToLesson = (
+    lessonNum: 13 | 14 | 15 | 16,
+    origin?: ReturnPracticeOrigin
+  ) => {
+    setReturnOrigin(
+      origin ? { ...origin, scrollY: origin.scrollY ?? window.scrollY } : null
+    );
     setSelectedLessonNum(lessonNum);
-    setActiveTab('texts');
+    setActiveTabState('texts');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -629,6 +749,7 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
       }
       const normalized = normalizeStudyState(parsed);
       updateUserState(() => normalized);
+      setUiResetNonce((n) => n + 1);
       return { ok: true, message: '学习进度与错题本已成功恢复' };
     } catch {
       return { ok: false, message: '无法解析 JSON 文件' };
@@ -637,6 +758,14 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const resetAllProgress = () => {
     updateUserState(() => ({ ...DEFAULT_STATE, updatedAt: Date.now() }));
+    setTopicPositions({});
+    setReturnOrigin(null);
+    setUiResetNonce((n) => n + 1);
+    try {
+      localStorage.removeItem(POSITIONS_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
   };
 
   return (
@@ -653,6 +782,12 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
         setSelectedLessonNum,
         focusedQuestionId,
         setFocusedQuestionId,
+        topicPositions,
+        setTopicPosition,
+        returnOrigin,
+        clearReturnOrigin,
+        returnToPracticeOrigin,
+        uiResetNonce,
         navigateToPractice,
         navigateToGrammar,
         navigateToLesson,

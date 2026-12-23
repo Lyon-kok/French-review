@@ -365,7 +365,14 @@ export const WrongBookPage: React.FC = () => {
                   </div>
                   <button
                     type="button"
-                    onClick={() => navigateToGrammar(q.grammarChapterId)}
+                    onClick={() =>
+                      navigateToGrammar(q.grammarChapterId, {
+                        tab: 'wrongbook',
+                        label: '错题本 · 对照复习',
+                        scrollY: window.scrollY,
+                        restoreScroll: true,
+                      })
+                    }
                     className="inline-flex items-center gap-1 text-[#1E40AF] font-semibold hover:underline shrink-0 cursor-pointer"
                   >
                     <BookOpen className="w-3.5 h-3.5" />

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -33,53 +33,35 @@ export const PracticePage: React.FC = () => {
     state,
     selectedTopicId,
     setSelectedTopicId,
-    focusedQuestionId,
-    setFocusedQuestionId,
+    topicPositions,
+    setTopicPosition,
     recordAttempt,
     setErrorTag,
     clearAttempt,
     toggleStar,
+    navigateToPractice,
     navigateToLesson,
     navigateToGrammar,
   } = useStudy();
 
   const [inputMode, setInputMode] = useState<'assisted' | 'typing'>('assisted');
   const [topicDrawerOpen, setTopicDrawerOpen] = useState(false);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [typedValue, setTypedValue] = useState('');
-  const [knowledgeOpen, setKnowledgeOpen] = useState(false);
-  const [accentWarnMsg, setAccentWarnMsg] = useState<string | null>(null);
+  const [typedDrafts, setTypedDrafts] = useState<Record<string, string>>({});
+  const [knowledgeOpenQId, setKnowledgeOpenQId] = useState<string | null>(null);
+  const [accentWarn, setAccentWarn] = useState<{ qId: string; msg: string } | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const currentTopic =
     PRACTICE_TOPICS.find((t) => t.id === selectedTopicId) ?? PRACTICE_TOPICS[0];
   const topicQuestions = getQuestionsByTopic(currentTopic.id);
 
-  // Sync current index if focusedQuestionId was set from WrongBook or elsewhere
-  useEffect(() => {
-    if (focusedQuestionId) {
-      const idx = topicQuestions.findIndex((q) => q.id === focusedQuestionId);
-      if (idx >= 0) {
-        setCurrentIndex(idx);
-      }
-      setFocusedQuestionId(null);
-    } else {
-      setCurrentIndex(0);
-    }
-    setKnowledgeOpen(false);
-    setAccentWarnMsg(null);
-  }, [currentTopic.id, focusedQuestionId]);
+  const currentIndex = Math.min(
+    Math.max(0, topicPositions[currentTopic.id] ?? 0),
+    Math.max(0, topicQuestions.length - 1)
+  );
 
   const currentQ: Question | undefined =
     topicQuestions[currentIndex] ?? topicQuestions[0];
-
-  useEffect(() => {
-    if (currentQ) {
-      const existing = state.attempts[currentQ.id];
-      setTypedValue(existing?.userAnswer ?? '');
-      setAccentWarnMsg(null);
-    }
-  }, [currentQ?.id]);
 
   if (!currentQ) {
     return <div className="p-8 text-center text-slate-500">暂无题目数据</div>;
@@ -87,6 +69,18 @@ export const PracticePage: React.FC = () => {
 
   const attempt = state.attempts[currentQ.id];
   const isStarred = state.starredIds.includes(currentQ.id);
+  const typedValue = typedDrafts[currentQ.id] ?? attempt?.userAnswer ?? '';
+  const knowledgeOpen = knowledgeOpenQId === currentQ.id;
+  const accentWarnMsg = accentWarn?.qId === currentQ.id ? accentWarn.msg : null;
+
+  const setTypedForCurrent = (next: string) => {
+    setTypedDrafts((prev) => ({ ...prev, [currentQ.id]: next }));
+  };
+
+  const practiceOrigin = {
+    tab: 'practice' as const,
+    label: `${currentTopic.number} · 第 ${currentIndex + 1} 题`,
+  };
 
   // Topic stats
   const answeredCount = topicQuestions.filter((q) => state.attempts[q.id]).length;
@@ -104,8 +98,8 @@ export const PracticePage: React.FC = () => {
   const handleSelectOption = (opt: string) => {
     if (attempt) return; // already answered, click 重做本题 to redo
     const isCorrect = opt === currentQ.answer;
-    setTypedValue(opt);
-    setAccentWarnMsg(null);
+    setTypedForCurrent(opt);
+    setAccentWarn(null);
     recordAttempt(currentQ.id, opt, isCorrect);
   };
 
@@ -118,9 +112,12 @@ export const PracticePage: React.FC = () => {
       currentQ.acceptedAnswers
     );
     if (evalRes.accentWarning) {
-      setAccentWarnMsg('字母拼写接近，但注意法语重音符号（é / è / à / ç / ’）或连字符！');
+      setAccentWarn({
+        qId: currentQ.id,
+        msg: '字母拼写接近，但注意法语重音符号（é / è / à / ç / ’）或连字符！',
+      });
     } else {
-      setAccentWarnMsg(null);
+      setAccentWarn(null);
     }
     recordAttempt(currentQ.id, typedValue.trim(), evalRes.isCorrect);
   };
@@ -128,13 +125,16 @@ export const PracticePage: React.FC = () => {
   const handleInsertChar = (ch: string) => {
     const el = inputRef.current;
     if (!el) {
-      setTypedValue((prev) => prev + ch);
+      setTypedDrafts((prev) => ({
+        ...prev,
+        [currentQ.id]: (prev[currentQ.id] ?? attempt?.userAnswer ?? '') + ch,
+      }));
       return;
     }
     const start = el.selectionStart ?? typedValue.length;
     const end = el.selectionEnd ?? typedValue.length;
     const next = typedValue.slice(0, start) + ch + typedValue.slice(end);
-    setTypedValue(next);
+    setTypedForCurrent(next);
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(start + ch.length, start + ch.length);
@@ -143,9 +143,13 @@ export const PracticePage: React.FC = () => {
 
   const handleRedo = () => {
     clearAttempt(currentQ.id);
-    setTypedValue('');
-    setAccentWarnMsg(null);
-    setKnowledgeOpen(false);
+    setTypedDrafts((prev) => {
+      const next = { ...prev };
+      delete next[currentQ.id];
+      return next;
+    });
+    setAccentWarn(null);
+    setKnowledgeOpenQId(null);
   };
 
   const handleSimilarQuestion = () => {
@@ -159,11 +163,10 @@ export const PracticePage: React.FC = () => {
         : candidates[0];
     if (target) {
       if (target.topicId !== currentTopic.id) {
-        setSelectedTopicId(target.topicId);
-        setFocusedQuestionId(target.id);
+        navigateToPractice(target.topicId, target.id);
       } else {
         const idx = topicQuestions.findIndex((q) => q.id === target.id);
-        if (idx >= 0) setCurrentIndex(idx);
+        if (idx >= 0) setTopicPosition(currentTopic.id, idx);
       }
     }
   };
@@ -433,7 +436,7 @@ export const PracticePage: React.FC = () => {
                   type="text"
                   value={typedValue}
                   disabled={Boolean(attempt)}
-                  onChange={(e) => setTypedValue(e.target.value)}
+                  onChange={(e) => setTypedForCurrent(e.target.value)}
                   placeholder={
                     currentQ.kind === 'rewrite'
                       ? '输入完整改写后的法语句子…'
@@ -536,7 +539,11 @@ export const PracticePage: React.FC = () => {
               <div className="pt-1 border-t border-slate-200/70">
                 <button
                   type="button"
-                  onClick={() => setKnowledgeOpen((v) => !v)}
+                  onClick={() =>
+                    setKnowledgeOpenQId((prev) =>
+                      prev === currentQ.id ? null : currentQ.id
+                    )
+                  }
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E40AF] hover:text-blue-800 cursor-pointer"
                 >
                   {knowledgeOpen ? (
@@ -551,7 +558,7 @@ export const PracticePage: React.FC = () => {
                     <span><RichText text={currentQ.knowledgeSummary} /></span>
                     <button
                       type="button"
-                      onClick={() => navigateToGrammar(currentQ.grammarChapterId)}
+                      onClick={() => navigateToGrammar(currentQ.grammarChapterId, practiceOrigin)}
                       className="text-[#1E40AF] font-semibold hover:underline shrink-0 cursor-pointer"
                     >
                       查看完整讲义 →
@@ -581,7 +588,8 @@ export const PracticePage: React.FC = () => {
                   type="button"
                   onClick={() =>
                     navigateToLesson(
-                      currentQ.lesson === 0 ? 13 : currentQ.lesson
+                      currentQ.lesson === 0 ? 13 : currentQ.lesson,
+                      practiceOrigin
                     )
                   }
                   className="hover:underline cursor-pointer"
@@ -590,7 +598,7 @@ export const PracticePage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigateToGrammar(currentQ.grammarChapterId)}
+                  onClick={() => navigateToGrammar(currentQ.grammarChapterId, practiceOrigin)}
                   className="hover:underline cursor-pointer"
                 >
                   查看语法精讲
@@ -605,8 +613,8 @@ export const PracticePage: React.FC = () => {
               type="button"
               disabled={currentIndex === 0}
               onClick={() => {
-                setCurrentIndex((i) => Math.max(0, i - 1));
-                setKnowledgeOpen(false);
+                setTopicPosition(currentTopic.id, Math.max(0, currentIndex - 1));
+                setKnowledgeOpenQId(null);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#E6EAF2] text-sm font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
             >
@@ -622,10 +630,11 @@ export const PracticePage: React.FC = () => {
               type="button"
               disabled={currentIndex >= topicQuestions.length - 1}
               onClick={() => {
-                setCurrentIndex((i) =>
-                  Math.min(topicQuestions.length - 1, i + 1)
+                setTopicPosition(
+                  currentTopic.id,
+                  Math.min(topicQuestions.length - 1, currentIndex + 1)
                 );
-                setKnowledgeOpen(false);
+                setKnowledgeOpenQId(null);
               }}
               className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#2563EB] text-white text-sm font-semibold hover:bg-[#1E40AF] disabled:opacity-40 transition-colors cursor-pointer disabled:cursor-not-allowed"
             >
@@ -699,8 +708,8 @@ export const PracticePage: React.FC = () => {
                       key={q.id}
                       type="button"
                       onClick={() => {
-                        setCurrentIndex(idx);
-                        setKnowledgeOpen(false);
+                        setTopicPosition(currentTopic.id, idx);
+                        setKnowledgeOpenQId(null);
                       }}
                       className={`h-8 rounded-lg border text-xs transition-all cursor-pointer ${cls} ${
                         isCurrent ? 'ring-2 ring-blue-600 border-blue-600' : ''
@@ -723,7 +732,7 @@ export const PracticePage: React.FC = () => {
               </div>
               <button
                 type="button"
-                onClick={() => navigateToLesson(linkedLesson.lessonNum)}
+                onClick={() => navigateToLesson(linkedLesson.lessonNum, practiceOrigin)}
                 className="text-xs font-semibold text-[#1E40AF] hover:underline cursor-pointer"
               >
                 去精读
@@ -749,7 +758,7 @@ export const PracticePage: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => navigateToGrammar(currentTopic.linkedGrammarId)}
+              onClick={() => navigateToGrammar(currentTopic.linkedGrammarId, practiceOrigin)}
               className="text-xs font-semibold text-[#1E40AF] hover:underline shrink-0 cursor-pointer"
             >
               看讲义

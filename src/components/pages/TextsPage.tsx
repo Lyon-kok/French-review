@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   BookOpen,
   Eye,
   EyeOff,
@@ -7,6 +8,7 @@ import {
   Highlighter,
   Info,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { LESSONS } from '../../data/lessons';
 import type { GrammarHighlightCategory, SentenceHighlight } from '../../data/types';
@@ -46,7 +48,14 @@ const HIGHLIGHT_META: Record<
 };
 
 export const TextsPage: React.FC = () => {
-  const { selectedLessonNum, setSelectedLessonNum, navigateToGrammar } = useStudy();
+  const {
+    selectedLessonNum,
+    setSelectedLessonNum,
+    navigateToGrammar,
+    returnOrigin,
+    returnToPracticeOrigin,
+    clearReturnOrigin,
+  } = useStudy();
 
   const [displayMode, setDisplayMode] = useState<'bilingual' | 'french' | 'mask'>(
     'bilingual'
@@ -159,6 +168,33 @@ export const TextsPage: React.FC = () => {
           </div>
         }
       />
+
+      {returnOrigin && (
+        <div className="rounded-2xl bg-blue-50/90 border border-blue-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs sm:text-sm text-[#1E3A8A]">
+            <span className="font-medium text-blue-700/80">刚从练习跳转过来：</span>
+            <strong className="font-bold">{returnOrigin.label}</strong>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={returnToPracticeOrigin}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>返回刚才的练习</span>
+            </button>
+            <button
+              type="button"
+              onClick={clearReturnOrigin}
+              title="关闭返回提示"
+              className="p-1.5 rounded-lg border border-blue-200 bg-white text-slate-500 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Reading Controls Bar */}
       <div className="bg-white rounded-2xl border border-[#E6EAF2] p-4 flex flex-wrap items-center justify-between gap-4">

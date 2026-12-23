@@ -24,7 +24,7 @@ function formatTimer(seconds: number): string {
 }
 
 export const MockExamPage: React.FC = () => {
-  const { addExamSubmission, navigateToGrammar, state } = useStudy();
+  const { activeTab, addExamSubmission, navigateToGrammar, state } = useStudy();
 
   const [examId, setExamId] = useState<'examA' | 'examB'>('examA');
   const paper = MOCK_EXAMS[examId];
@@ -54,12 +54,12 @@ export const MockExamPage: React.FC = () => {
   }, [examId]);
 
   useEffect(() => {
-    if (!timerRunning || submitted) return;
+    if (!timerRunning || submitted || activeTab !== 'exam') return;
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [timerRunning, submitted]);
+  }, [timerRunning, submitted, activeTab]);
 
   const setAnswer = (id: string, value: string) => {
     if (submitted) return;
@@ -444,7 +444,14 @@ export const MockExamPage: React.FC = () => {
                       中译：{item.translation} ｜ 解析：<RichText text={item.explanation} />{' '}
                       <button
                         type="button"
-                        onClick={() => navigateToGrammar(item.grammarChapterId)}
+                        onClick={() =>
+                          navigateToGrammar(item.grammarChapterId, {
+                            tab: 'exam',
+                            label: examId === 'examA' ? '模拟卷 A' : '模拟卷 B',
+                            scrollY: window.scrollY,
+                            restoreScroll: true,
+                          })
+                        }
                         className="text-[#1E40AF] hover:underline ml-1 cursor-pointer"
                       >
                         [看语法]
