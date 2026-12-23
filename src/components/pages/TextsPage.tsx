@@ -15,6 +15,7 @@ import type { GrammarHighlightCategory, SentenceHighlight } from '../../data/typ
 import { useStudy } from '../../context/StudyContext';
 import { AudioButton } from '../common/AudioButton';
 import { ParisBanner } from '../layout/ParisBanner';
+import { resolveGrammarAnchor } from '../../utils/grammarAnchor';
 
 const HIGHLIGHT_META: Record<
   GrammarHighlightCategory,
@@ -288,7 +289,16 @@ export const TextsPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => navigateToGrammar(selectedNote.grammarChapterId)}
+              onClick={() =>
+                navigateToGrammar(
+                  selectedNote.grammarChapterId,
+                  undefined,
+                  resolveGrammarAnchor(
+                    selectedNote.grammarChapterId,
+                    `${selectedNote.phrase} ${selectedNote.note}`
+                  )
+                )
+              }
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#1E40AF] text-white text-xs font-semibold hover:bg-[#1E3A8A] cursor-pointer"
             >
               <GraduationCap className="w-3.5 h-3.5" />

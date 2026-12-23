@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { MOCK_EXAMS } from '../../data';
 import { evaluateFrenchAnswer } from '../../utils/answerCheck';
+import { resolveGrammarAnchor } from '../../utils/grammarAnchor';
 import { useStudy } from '../../context/StudyContext';
 import { AccentKeyboard } from '../common/AccentKeyboard';
 import { AudioButton } from '../common/AudioButton';
@@ -445,12 +446,19 @@ export const MockExamPage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() =>
-                          navigateToGrammar(item.grammarChapterId, {
-                            tab: 'exam',
-                            label: examId === 'examA' ? '模拟卷 A' : '模拟卷 B',
-                            scrollY: window.scrollY,
-                            restoreScroll: true,
-                          })
+                          navigateToGrammar(
+                            item.grammarChapterId,
+                            {
+                              tab: 'exam',
+                              label: examId === 'examA' ? '模拟卷 A' : '模拟卷 B',
+                              scrollY: window.scrollY,
+                              restoreScroll: true,
+                            },
+                            resolveGrammarAnchor(
+                              item.grammarChapterId,
+                              `${item.explanation} ${item.answer}`
+                            )
+                          )
                         }
                         className="text-[#1E40AF] hover:underline ml-1 cursor-pointer"
                       >
@@ -733,7 +741,28 @@ export const MockExamPage: React.FC = () => {
                       {ok ? '✓ 正确' : `✗ 参考答案：${item.answer}`}
                     </div>
                     <div className="text-slate-600">
-                      中译：{item.translation} ｜ 解析：<RichText text={item.explanation} />
+                      中译：{item.translation} ｜ 解析：<RichText text={item.explanation} />{' '}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigateToGrammar(
+                            item.grammarChapterId,
+                            {
+                              tab: 'exam',
+                              label: examId === 'examA' ? '模拟卷 A' : '模拟卷 B',
+                              scrollY: window.scrollY,
+                              restoreScroll: true,
+                            },
+                            resolveGrammarAnchor(
+                              item.grammarChapterId,
+                              `${item.explanation} ${item.answer}`
+                            )
+                          )
+                        }
+                        className="text-[#1E40AF] hover:underline ml-1 cursor-pointer"
+                      >
+                        [看语法]
+                      </button>
                     </div>
                   </div>
                 )}
@@ -989,7 +1018,28 @@ export const MockExamPage: React.FC = () => {
                     </div>
 
                     <div className="text-slate-600">
-                      中译：{item.translation} ｜ 采分点解析：{item.explanation}
+                      中译：{item.translation} ｜ 采分点解析：{item.explanation}{' '}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigateToGrammar(
+                            item.grammarChapterId,
+                            {
+                              tab: 'exam',
+                              label: examId === 'examA' ? '模拟卷 A' : '模拟卷 B',
+                              scrollY: window.scrollY,
+                              restoreScroll: true,
+                            },
+                            resolveGrammarAnchor(
+                              item.grammarChapterId,
+                              `${item.explanation} ${item.answer}`
+                            )
+                          )
+                        }
+                        className="text-[#1E40AF] hover:underline ml-1 cursor-pointer"
+                      >
+                        [看语法]
+                      </button>
                     </div>
                   </div>
                 )}

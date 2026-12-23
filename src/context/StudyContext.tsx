@@ -64,6 +64,9 @@ interface StudyContextValue {
   setSelectedTopicId: (id: string) => void;
   selectedGrammarId: string;
   setSelectedGrammarId: (id: string) => void;
+  selectedGrammarAnchorId: string | null;
+  grammarFocusNonce: number;
+  clearGrammarAnchor: () => void;
   selectedLessonNum: 13 | 14 | 15 | 16;
   setSelectedLessonNum: (num: 13 | 14 | 15 | 16) => void;
   focusedQuestionId: string | null;
@@ -75,7 +78,11 @@ interface StudyContextValue {
   returnToPracticeOrigin: () => void;
   uiResetNonce: number;
   navigateToPractice: (topicId: string, questionId?: string) => void;
-  navigateToGrammar: (grammarId: string, origin?: ReturnPracticeOrigin) => void;
+  navigateToGrammar: (
+    grammarId: string,
+    origin?: ReturnPracticeOrigin,
+    anchorId?: string
+  ) => void;
   navigateToLesson: (
     lessonNum: 13 | 14 | 15 | 16,
     origin?: ReturnPracticeOrigin
@@ -167,6 +174,10 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
   const [selectedTopicId, setSelectedTopicId] = useState<string>('topic-01');
   const [selectedGrammarId, setSelectedGrammarId] =
     useState<string>('grammar-01');
+  const [selectedGrammarAnchorId, setSelectedGrammarAnchorId] = useState<
+    string | null
+  >(null);
+  const [grammarFocusNonce, setGrammarFocusNonce] = useState(0);
   const [selectedLessonNum, setSelectedLessonNum] = useState<13 | 14 | 15 | 16>(
     13
   );
@@ -538,6 +549,10 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
     setReturnOrigin(null);
   }, []);
 
+  const clearGrammarAnchor = useCallback(() => {
+    setSelectedGrammarAnchorId(null);
+  }, []);
+
   const restoreScrollAsync = (scrollY: number) => {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -599,14 +614,21 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
 
   const navigateToGrammar = (
     grammarId: string,
-    origin?: ReturnPracticeOrigin
+    origin?: ReturnPracticeOrigin,
+    anchorId?: string
   ) => {
     setReturnOrigin(
       origin ? { ...origin, scrollY: origin.scrollY ?? window.scrollY } : null
     );
     setSelectedGrammarId(grammarId);
+    setSelectedGrammarAnchorId(anchorId ?? null);
+    if (anchorId) {
+      setGrammarFocusNonce((n) => n + 1);
+    }
     setActiveTabState('grammar');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!anchorId) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const navigateToLesson = (
@@ -778,6 +800,9 @@ export const StudyProvider: React.FC<{ children: React.ReactNode }> = ({
         setSelectedTopicId,
         selectedGrammarId,
         setSelectedGrammarId,
+        selectedGrammarAnchorId,
+        grammarFocusNonce,
+        clearGrammarAnchor,
         selectedLessonNum,
         setSelectedLessonNum,
         focusedQuestionId,

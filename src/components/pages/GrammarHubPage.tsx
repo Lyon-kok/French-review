@@ -25,6 +25,7 @@ import { useStudy } from '../../context/StudyContext';
 import { AudioButton } from '../common/AudioButton';
 import { RichText } from '../common/RichText';
 import { ParisBanner } from '../layout/ParisBanner';
+import { findGrammarAnchorMeta } from '../../utils/grammarAnchor';
 
 const TONE_STYLES: Record<
   GrammarRuleTone,
@@ -67,6 +68,8 @@ interface RuleModuleBlockProps {
   isExpanded: boolean;
   onToggleExpand: () => void;
   highlightedId: string | null;
+  focusedAnchorId?: string | null;
+  onReturnToPractice?: () => void;
   onJumpToItem: (itemId: string, parentModuleId: string) => void;
 }
 
@@ -81,6 +84,8 @@ const RuleModuleBlock: React.FC<RuleModuleBlockProps> = ({
   isExpanded,
   onToggleExpand,
   highlightedId,
+  focusedAnchorId,
+  onReturnToPractice,
   onJumpToItem,
 }) => {
   const isExtended = variant === 'extended';
@@ -89,7 +94,7 @@ const RuleModuleBlock: React.FC<RuleModuleBlockProps> = ({
   return (
     <section
       id={moduleId}
-      className={`scroll-mt-24 rounded-2xl border p-5 sm:p-6 space-y-5 transition-all duration-300 ${
+      className={`scroll-mt-32 rounded-2xl border p-5 sm:p-6 space-y-5 transition-all duration-300 ${
         isExtended
           ? 'border-indigo-200 bg-gradient-to-br from-indigo-50/60 via-white to-blue-50/40'
           : 'border-[#E6EAF2] bg-white'
@@ -218,13 +223,16 @@ const RuleModuleBlock: React.FC<RuleModuleBlockProps> = ({
             {ruleItems.map((item) => {
               const tone = TONE_STYLES[item.tone ?? 'core'];
               const highlighted = highlightedId === item.id;
+              const isFocusedAnchor = focusedAnchorId === item.id;
               return (
                 <article
                   key={item.id}
                   id={item.id}
-                  className={`scroll-mt-28 rounded-xl border border-[#E6EAF2] border-l-4 ${tone.border} p-4 space-y-2 transition-all duration-300 ${
+                  className={`scroll-mt-36 rounded-xl border border-[#E6EAF2] border-l-4 ${tone.border} p-4 space-y-2 transition-all duration-300 ${
                     highlighted
                       ? 'ring-2 ring-blue-400 bg-blue-50/40 shadow-sm'
+                      : isFocusedAnchor
+                      ? 'ring-1 ring-blue-300 bg-blue-50/25'
                       : isExtended
                       ? 'bg-white'
                       : 'bg-slate-50/40'
@@ -237,17 +245,34 @@ const RuleModuleBlock: React.FC<RuleModuleBlockProps> = ({
                       >
                         {item.tag}
                       </span>
+                      {isFocusedAnchor && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#1E40AF] text-white text-[10px] font-bold">
+                          当前题目对应语法点
+                        </span>
+                      )}
                       <h4 className="text-sm font-bold text-slate-900">
                         <RichText text={item.summary} />
                       </h4>
                     </div>
-                    {item.formula && (
-                      <span
-                        className={`font-french text-xs font-semibold px-2 py-0.5 rounded-md border max-w-full break-words ${tone.formula}`}
-                      >
-                        {item.formula}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isFocusedAnchor && onReturnToPractice && (
+                        <button
+                          type="button"
+                          onClick={onReturnToPractice}
+                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#1E40AF] hover:underline cursor-pointer"
+                        >
+                          <ArrowLeft className="w-3 h-3" />
+                          <span>返回练习</span>
+                        </button>
+                      )}
+                      {item.formula && (
+                        <span
+                          className={`font-french text-xs font-semibold px-2 py-0.5 rounded-md border max-w-full break-words ${tone.formula}`}
+                        >
+                          {item.formula}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <p className="text-sm text-slate-700 leading-relaxed whitespace-pre-line">
@@ -360,6 +385,9 @@ export const GrammarHubPage: React.FC = () => {
     state,
     selectedGrammarId,
     setSelectedGrammarId,
+    selectedGrammarAnchorId,
+    grammarFocusNonce,
+    clearGrammarAnchor,
     toggleGrammarComplete,
     navigateToPractice,
     returnOrigin,
@@ -370,10 +398,23 @@ export const GrammarHubPage: React.FC = () => {
   const current =
     GRAMMAR_CHAPTERS.find((c) => c.id === selectedGrammarId) ?? GRAMMAR_CHAPTERS[0];
   const isCompleted = state.completedGrammarIds.includes(current.id);
+  const anchorMeta = selectedGrammarAnchorId
+    ? findGrammarAnchorMeta(current.id, selectedGrammarAnchorId)
+    : null;
 
   const [cramMode, setCramMode] = useState(false);
-  const [detailOverrides, setDetailOverrides] = useState<Record<string, boolean>>({});
-  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [detailOverrides, setDetailOverrides] = useState<Record<string, boolean>>(() => {
+    if (selectedGrammarAnchorId) {
+      const meta = findGrammarAnchorMeta(current.id, selectedGrammarAnchorId);
+      if (meta?.parentModuleId) {
+        return { [meta.parentModuleId]: true };
+      }
+    }
+    return {};
+  });
+  const [highlightedId, setHighlightedId] = useState<string | null>(
+    () => selectedGrammarAnchorId
+  );
   const highlightTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -383,6 +424,36 @@ export const GrammarHubPage: React.FC = () => {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!selectedGrammarAnchorId) return;
+    const meta = findGrammarAnchorMeta(current.id, selectedGrammarAnchorId);
+    const timer = window.setTimeout(() => {
+      if (meta?.parentModuleId) {
+        setDetailOverrides((prev) =>
+          prev[meta.parentModuleId!] ? prev : { ...prev, [meta.parentModuleId!]: true }
+        );
+      }
+      window.setTimeout(() => {
+        const el = document.getElementById(selectedGrammarAnchorId);
+        if (el) {
+          el.scrollIntoView({
+            behavior: 'smooth',
+            block: meta?.isRuleItem ? 'center' : 'start',
+          });
+          if (highlightTimerRef.current !== null) {
+            window.clearTimeout(highlightTimerRef.current);
+          }
+          setHighlightedId(selectedGrammarAnchorId);
+          highlightTimerRef.current = window.setTimeout(() => {
+            setHighlightedId(null);
+            highlightTimerRef.current = null;
+          }, 3200);
+        }
+      }, 40);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [selectedGrammarAnchorId, grammarFocusNonce, current.id]);
 
   const isModuleExpanded = (moduleId: string) =>
     detailOverrides[moduleId] ?? !cramMode;
@@ -401,6 +472,7 @@ export const GrammarHubPage: React.FC = () => {
 
   const handleSelectChapter = (chapterId: string) => {
     setSelectedGrammarId(chapterId);
+    clearGrammarAnchor();
     setDetailOverrides({});
     setHighlightedId(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -453,12 +525,31 @@ export const GrammarHubPage: React.FC = () => {
       />
 
       {returnOrigin && (
-        <div className="rounded-2xl bg-blue-50/90 border border-blue-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs sm:text-sm text-[#1E3A8A]">
-            <span className="font-medium text-blue-700/80">刚从练习跳转过来：</span>
-            <strong className="font-bold">{returnOrigin.label}</strong>
+        <div className="lg:sticky lg:top-[68px] z-20 rounded-2xl bg-blue-50/95 backdrop-blur border border-blue-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm text-[#1E3A8A]">
+            <span>
+              <span className="font-medium text-blue-700/80">刚从练习跳转过来：</span>
+              <strong className="font-bold">{returnOrigin.label}</strong>
+            </span>
+            {anchorMeta && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-blue-200 text-[11px] font-semibold text-[#1E40AF]">
+                已定位至：【{anchorMeta.tag ?? '对应章节'}】
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {anchorMeta && selectedGrammarAnchorId && (
+              <button
+                type="button"
+                onClick={() =>
+                  scrollToAnchor(selectedGrammarAnchorId, anchorMeta.parentModuleId)
+                }
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white border border-blue-200 text-[#1E40AF] text-xs font-semibold hover:bg-blue-100/60 transition-colors cursor-pointer"
+              >
+                <Compass className="w-3.5 h-3.5" />
+                <span>再次定位</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={returnToPracticeOrigin}
@@ -710,6 +801,8 @@ export const GrammarHubPage: React.FC = () => {
               isExpanded={isModuleExpanded(sec.id)}
               onToggleExpand={() => toggleModuleExpand(sec.id)}
               highlightedId={highlightedId}
+              focusedAnchorId={selectedGrammarAnchorId}
+              onReturnToPractice={returnOrigin ? returnToPracticeOrigin : undefined}
               onJumpToItem={scrollToAnchor}
             />
           ))}
@@ -724,6 +817,8 @@ export const GrammarHubPage: React.FC = () => {
             isExpanded={isModuleExpanded(current.extendedFoundations.id)}
             onToggleExpand={() => toggleModuleExpand(current.extendedFoundations.id)}
             highlightedId={highlightedId}
+            focusedAnchorId={selectedGrammarAnchorId}
+            onReturnToPractice={returnOrigin ? returnToPracticeOrigin : undefined}
             onJumpToItem={scrollToAnchor}
           />
 

@@ -15,6 +15,7 @@ import { ERROR_TAGS, type ErrorTag } from '../../data/types';
 import { useStudy } from '../../context/StudyContext';
 import { AudioButton } from '../common/AudioButton';
 import { RichText } from '../common/RichText';
+import { resolveGrammarAnchor } from '../../utils/grammarAnchor';
 import { ParisBanner } from '../layout/ParisBanner';
 import { WrongBookPracticeView } from './WrongBookPracticeView';
 
@@ -366,12 +367,20 @@ export const WrongBookPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() =>
-                      navigateToGrammar(q.grammarChapterId, {
-                        tab: 'wrongbook',
-                        label: '错题本 · 对照复习',
-                        scrollY: window.scrollY,
-                        restoreScroll: true,
-                      })
+                      navigateToGrammar(
+                        q.grammarChapterId,
+                        {
+                          tab: 'wrongbook',
+                          label: '错题本 · 对照复习',
+                          scrollY: window.scrollY,
+                          restoreScroll: true,
+                        },
+                        resolveGrammarAnchor(
+                          q.grammarChapterId,
+                          `${q.knowledgeTitle} ${q.explanation}`,
+                          q.id
+                        )
+                      )
                     }
                     className="inline-flex items-center gap-1 text-[#1E40AF] font-semibold hover:underline shrink-0 cursor-pointer"
                   >

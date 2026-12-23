@@ -20,6 +20,7 @@ import { LESSONS } from '../../data/lessons';
 import { ERROR_TAGS, type ErrorTag, type Question } from '../../data/types';
 import { useStudy } from '../../context/StudyContext';
 import { evaluateFrenchAnswer } from '../../utils/answerCheck';
+import { resolveGrammarAnchor } from '../../utils/grammarAnchor';
 import { AccentKeyboard } from '../common/AccentKeyboard';
 import { AudioButton } from '../common/AudioButton';
 import { ProgressRing } from '../common/ProgressRing';
@@ -81,6 +82,11 @@ export const PracticePage: React.FC = () => {
     tab: 'practice' as const,
     label: `${currentTopic.number} · 第 ${currentIndex + 1} 题`,
   };
+  const questionAnchorId = resolveGrammarAnchor(
+    currentQ.grammarChapterId,
+    `${currentQ.knowledgeTitle} ${currentQ.explanation}`,
+    currentQ.id
+  );
 
   // Topic stats
   const answeredCount = topicQuestions.filter((q) => state.attempts[q.id]).length;
@@ -558,7 +564,7 @@ export const PracticePage: React.FC = () => {
                     <span><RichText text={currentQ.knowledgeSummary} /></span>
                     <button
                       type="button"
-                      onClick={() => navigateToGrammar(currentQ.grammarChapterId, practiceOrigin)}
+                      onClick={() => navigateToGrammar(currentQ.grammarChapterId, practiceOrigin, questionAnchorId)}
                       className="text-[#1E40AF] font-semibold hover:underline shrink-0 cursor-pointer"
                     >
                       查看完整讲义 →
@@ -598,7 +604,7 @@ export const PracticePage: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => navigateToGrammar(currentQ.grammarChapterId, practiceOrigin)}
+                  onClick={() => navigateToGrammar(currentQ.grammarChapterId, practiceOrigin, questionAnchorId)}
                   className="hover:underline cursor-pointer"
                 >
                   查看语法精讲
@@ -758,7 +764,15 @@ export const PracticePage: React.FC = () => {
             </div>
             <button
               type="button"
-              onClick={() => navigateToGrammar(currentTopic.linkedGrammarId, practiceOrigin)}
+              onClick={() =>
+                navigateToGrammar(
+                  currentTopic.linkedGrammarId,
+                  practiceOrigin,
+                  currentQ.grammarChapterId === currentTopic.linkedGrammarId
+                    ? questionAnchorId
+                    : undefined
+                )
+              }
               className="text-xs font-semibold text-[#1E40AF] hover:underline shrink-0 cursor-pointer"
             >
               看讲义
